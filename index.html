@@ -176,7 +176,7 @@
   <canvas id="cam-overlay" width="320" height="240"></canvas>
   <div id="cam-label">识别中…</div>
   <div id="cam-meter"><i></i></div>
-  <div id="cam-diag">摄像头：<span class="wait">未开启</span><br>识别模型：<span class="wait">未加载</span><br>识别帧率：– · 当前手势：–</div>
+  <div id="cam-diag">摄像头：<span class="wait">未开启</span><br>识别模型：<span class="wait">未加载</span><br>识别帧率：– · 当前手势：–<br>分类：– · 状态：没检测到手</div>
   <button class="btn" id="gesture-retry">🔄 重新加载手势</button>
 </div>
 <div id="gesture-pill"></div>
@@ -1202,14 +1202,14 @@ setTimeout(()=>{
    大拇指换主题 / V暴雪 / 单指上下滑缩放 / 双手拉开合拢
    ============================================================ */
 const GESTURE_CFG={palmMin:.025,extendAngle:150,foldAngle:125,extendReach:1.20,foldReach:.95,
-  okEnter:.22,okExit:.30,thumbReach:.8,vGap:.45,hold:{open:180,fist:200,ok:250,thumbs:220,v:220,point:180},
+  okEnter:.22,okExit:.30,thumbReach:.8,vGap:.45,hold:{open:150,fist:200,ok:250,thumbs:220,v:220,point:180},
   exit:165,cooldown:350,specialCooldown:500,lost:300,swipeMin:.12,swipeMinMs:180,swipeMaxMs:450,
   swipeSpeed:.35,swipeConfirm:3,swipeStop:180,rotateGain:3};
 const dist2=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function angleAt(a,b,c){const ab={x:a.x-b.x,y:a.y-b.y},cb={x:c.x-b.x,y:c.y-b.y};
   const den=Math.hypot(ab.x,ab.y)*Math.hypot(cb.x,cb.y)||1;
   return Math.acos(clamp((ab.x*cb.x+ab.y*cb.y)/den,-1,1))*180/Math.PI;}
-function classifyPose(lm,prior={}){
+function classifyPose(lm,prior={},official=null,fallback=false){
   if(!lm||lm.length<21)return{pose:'none',openness:0,extended:{},palmCenter:{x:.5,y:.5},indexTip:{x:.5,y:.5}};
   const palmScale=dist2(lm[0],lm[9]);
   if(palmScale<1e-5)return{pose:'none',openness:0,extended:{},palmCenter:{x:.5,y:.5},indexTip:{x:.5,y:.5}};
@@ -1218,7 +1218,9 @@ function classifyPose(lm,prior={}){
   for(const [name,[pip,dip,tip,mcp]] of Object.entries(defs)){
     angles[name]=angleAt(lm[mcp],lm[pip],lm[tip]);
     reach[name]=dist2(lm[tip],lm[mcp])/palmScale;
-    const ext=angles[name]>GESTURE_CFG.extendAngle&&reach[name]>GESTURE_CFG.extendReach;
+    const wristReach=dist2(lm[0],lm[tip])/Math.max(dist2(lm[0],lm[mcp]),1e-5);
+    const ext=fallback?(wristReach>1.35||angles[name]>140):
+      angles[name]>GESTURE_CFG.extendAngle&&reach[name]>GESTURE_CFG.extendReach;
     const folded=angles[name]<GESTURE_CFG.foldAngle&&reach[name]<GESTURE_CFG.foldReach;
     extended[name]=ext?true:folded?false:(prior[name]??(angles[name]>137.5));
   }
@@ -1237,11 +1239,15 @@ function classifyPose(lm,prior={}){
     Math.abs(cross)>palmScale*.10&&forward>.20;
   const vPose=extended.index&&extended.middle&&!extended.ring&&!extended.pinky&&dist2(lm[8],lm[12])/palmScale>GESTURE_CFG.vGap;
   const pointPose=extended.index&&!extended.middle&&!extended.ring&&!extended.pinky;
-  const openPose=extN>=4&&palmScale>GESTURE_CFG.palmMin;
+  const openPose=extN>=(fallback?3:4)&&palmScale>GESTURE_CFG.palmMin;
   const fistPose=foldedN>=3&&!okPose&&!thumbPose;
   let pose='none';
-  if(okPose)pose='ok';else if(vPose)pose='v';else if(thumbPose)pose='thumbs';
-  else if(openPose)pose='open';else if(pointPose)pose='point';else if(fistPose)pose='fist';
+  if(okPose)pose='ok';
+  else if(official&&official.score>=.5){
+    const mapped={Open_Palm:'open',Closed_Fist:'fist',Victory:'v',Thumb_Up:'thumbs',Pointing_Up:'point'};
+    pose=mapped[official.category]||'none';
+  }else if(vPose)pose='v';else if(thumbPose)pose='thumbs';else if(openPose)pose='open';
+  else if(pointPose)pose='point';else if(fistPose)pose='fist';
   return{pose,openness:extN/4,scores:angles,angles,reach,extended,ext4:extN,folded4:foldedN,
     palmCenter,indexTip,pinch,palmScale,palmLen:palmScale,palmWidth:dist2(lm[5],lm[17])};
 }
@@ -1271,7 +1277,7 @@ function createGestureEngine(cb={}){
     if(cb.onAction)cb.onAction(action,data);
     return action;
   }
-  function process(hands,now=performance.now()){
+  function process(hands,now=performance.now(),official=null,fallback=false){
     const actions=[];
     if(!hands||!hands.length){
       candidate=null;pointHistory=[];lastPalm=null;twoZone=null;swipeDir=null;swipeFrames=0;
@@ -1281,7 +1287,7 @@ function createGestureEngine(cb={}){
     }
     /* 双手优先 */
     if(hands.length>=2){
-      const a=classifyPose(hands[0]),b=classifyPose(hands[1]);
+      const a=classifyPose(hands[0],{},null,fallback),b=classifyPose(hands[1],{},null,fallback);
       const d=Math.hypot(a.palmCenter.x-b.palmCenter.x,a.palmCenter.y-b.palmCenter.y);
       if(cb.onFeedback)cb.onFeedback({pose:'two',openness:clamp(d,0,1),label:POSE_LABEL.two,twoDistance:d});
       if(d>0.52&&twoZone!=='open'){
@@ -1294,7 +1300,7 @@ function createGestureEngine(cb={}){
     }
     twoZone=null;
     lastSeen=now;
-    const info=classifyPose(hands[0],poseMemory);poseMemory={...info.extended,okActive:info.pose==='ok'};
+    const info=classifyPose(hands[0],poseMemory,official,fallback);poseMemory={...info.extended,okActive:info.pose==='ok'};
     info.palmCenter.x=oneEuro('x',1-info.palmCenter.x,now);
     info.palmCenter.y=oneEuro('y',info.palmCenter.y,now);
     /* 单指快速滑动：左/右旋转，上/下缩放 */
@@ -1343,7 +1349,7 @@ function createGestureEngine(cb={}){
     feedback({...info,label:POSE_LABEL[pose]||POSE_LABEL.none},pose==='none'?'检测到手':stable===pose?'已触发':ACTION[pose]?'候选手势':'检测到手',progress);
     return actions;
   }
-  return{process,classifyPose:(lm)=>classifyPose(lm),config:GESTURE_CFG};
+  return{process,classifyPose:(lm,prior={},official=null,fallback=false)=>classifyPose(lm,prior,official,fallback),config:GESTURE_CFG};
 }
 
 /* ---------- 手势 UI 与 MediaPipe ---------- */
@@ -1383,12 +1389,14 @@ const gestureEngine=createGestureEngine({
 });
 let gestureOn=false,gestureStream=null,handsObj=null,gestureRAF=0,sendingFrame=false,lastSendAt=0,lastVideoTime=-1;
 let gestureGen=0,gestureSourceIdx=0,modelReady=false,resultFrames=0,resultFps=0,lastResultAt=0,sendFailStreak=0;
+let gestureMode='official',gestureCategory='–';
 const diag={cam:'未开启',camCls:'wait',model:'未加载',modelCls:'wait',gesture:'–'};
 function renderDiag(){
   const el=$('cam-diag');if(!el)return;
   el.innerHTML=`摄像头：<span class="${diag.camCls}">${diag.cam}</span><br>`+
     `识别模型：<span class="${diag.modelCls}">${diag.model}</span><br>`+
     `识别帧率：${modelReady?resultFps+' fps':'–'} · 当前手势：${diag.gesture}<br>`+
+    `分类器：${gestureMode==='official'?'官方 GestureRecognizer':'HandLandmarker 兜底'} · ${gestureCategory}<br>`+
     `状态：${diag.gestureStatus||'没检测到手'} · 保持：${Math.round((diag.progress||0)*100)}%`;
 }
 function setDiag(patch){Object.assign(diag,patch);renderDiag();}
@@ -1431,28 +1439,44 @@ const MP_SOURCES=[
 function withTimeout(promise,ms,label){
   return Promise.race([promise,new Promise((_,rej)=>setTimeout(()=>rej(new Error(label||'timeout')),ms))]);
 }
-function handleHandResults(hands){
+function handleHandResults(hands,official=null){
   resultFrames++;lastResultAt=performance.now();sendFailStreak=0;
+  gestureCategory=official?`${official.category} ${official.score.toFixed(2)}`:'–';
   drawSkeleton(hands);
-  gestureEngine.process(hands,performance.now());
+  gestureEngine.process(hands,performance.now(),official,gestureMode==='fallback');
 }
 async function loadTasksVision(src){
   const mod=await withTimeout(import(src.base+'vision_bundle.mjs'),20000,'SDK下载超时');
   const fileset=await withTimeout(
     mod.FilesetResolver.forVisionTasks(src.base+'wasm'),30000,'WASM下载超时');
-  const landmarker=await withTimeout(mod.HandLandmarker.createFromOptions(fileset,{
-    baseOptions:{modelAssetPath:src.model,delegate:'CPU'}, /* CPU 推理，不跟 Three.js 抢 GPU */
-    runningMode:'VIDEO',numHands:1,
-    minHandDetectionConfidence:0.55,minHandPresenceConfidence:0.55,minTrackingConfidence:0.60,
-  }),30000,'模型下载超时');
+  let recognizer;
+  try{
+    recognizer=await withTimeout(mod.GestureRecognizer.createFromOptions(fileset,{
+      baseOptions:{modelAssetPath:'./models/gesture_recognizer.task',delegate:'CPU'},
+      runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.5,
+      minHandPresenceConfidence:.5,minTrackingConfidence:.5,
+    }),30000,'GestureRecognizer 模型下载超时');
+    gestureMode='official';
+  }catch(e){
+    console.warn('[christmas] 官方分类器不可用，启用 HandLandmarker 兜底:',e&&e.message);
+    recognizer=await withTimeout(mod.HandLandmarker.createFromOptions(fileset,{
+      baseOptions:{modelAssetPath:'./models/hand_landmarker.task',delegate:'CPU'},
+      runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.5,
+      minHandPresenceConfidence:.5,minTrackingConfidence:.5,
+    }),30000,'兜底模型下载超时');
+    gestureMode='fallback';
+  }
   let lastTs=0;
-  return {kind:'tasks',
+  return {kind:gestureMode,
     async send(video){
       const ts=Math.max(performance.now(),lastTs+1);lastTs=ts;
-      const r=landmarker.detectForVideo(video,ts);
-      handleHandResults(r&&r.landmarks?r.landmarks:[]);
+      const r=recognizer.recognizeForVideo?recognizer.recognizeForVideo(video,ts):recognizer.detectForVideo(video,ts);
+      const gestures=r&&r.gestures&&r.gestures[0]||[];
+      const top=gestures[0];
+      const official=top&&top.categoryName?{category:top.categoryName,score:top.score||0}:null;
+      handleHandResults(r&&r.landmarks?r.landmarks:[],official);
     },
-    close(){try{landmarker.close();}catch(e){}}};
+    close(){try{recognizer.close();}catch(e){}}};
 }
 async function loadLegacyHands(src){
   await loadScript(src.base+'hands.js',9000);
@@ -1476,7 +1500,7 @@ async function loadHandsModel(gen){
       const h=src.kind==='tasks'?await loadTasksVision(src):await loadLegacyHands(src);
       if(gen!==gestureGen){h.close();return null;}
       gestureSourceIdx=idx;
-      setDiag({model:`已就绪（${src.name}）`,modelCls:'ok'});
+      setDiag({model:`已就绪（${h.kind==='official'?'官方 GestureRecognizer':'HandLandmarker 兜底'}）`,modelCls:'ok'});
       return h;
     }catch(e){
       lastErr=e;
@@ -1533,7 +1557,7 @@ async function startGesture(){
     setDiag({model:'已下载，首帧验证中…',modelCls:'wait'});
     await withTimeout(handsObj.send(video),20000,'首帧识别超时');
     modelReady=true;lastResultAt=performance.now();
-    setDiag({model:`已就绪（${MP_SOURCES[gestureSourceIdx].name}）`,modelCls:'ok',gesture:'举起手试试'});
+    setDiag({model:`已就绪（${handsObj.kind==='official'?'官方 GestureRecognizer':'HandLandmarker 兜底'}）`,modelCls:'ok',gesture:'举起手试试'});
     gestureOn=true;
     $('guide').classList.add('show');
     btn.textContent='🖐️ 手势开';btn.classList.add('on');btn.disabled=false;
