@@ -348,7 +348,7 @@ function makePoints({count,positions,colors,sizes,alphas,bloomPositions,phases,b
         vec3 tree=position;
         tree.x+=sin(uTime*0.7+aPhase*17.0+position.y*0.55)*0.012;
         tree.z+=cos(uTime*0.6+aPhase*13.0+position.y*0.45)*0.012;
-        vec3 gal=aBloom;gal.y-=5.7;float ca=cos(0.42),sa=sin(0.42);gal=vec3(gal.x,ca*gal.y-sa*gal.z,sa*gal.y+ca*gal.z);gal.y+=5.7;gal=rotY(gal,uTime*0.055+aPhase*0.35);
+        vec3 gal=aBloom;gal.y-=5.5;gal=rotY(gal,uTime*0.055);gal.y+=5.5;
         gal.y+=sin(uTime*0.5+aPhase*21.0)*0.09;
         float swirl=b*(1.0-b)*2.6*(0.4+aPhase);
         vec3 pos=mix(tree,gal,b);
@@ -357,7 +357,9 @@ function makePoints({count,positions,colors,sizes,alphas,bloomPositions,phases,b
         float tw=1.0+uTwinkle*sin(uTime*(2.1+aPhase*2.7)+aPhase*43.0);
         vec3 bloomCol=mix(vec3(1.25,0.78,0.3),vec3(0.32,0.92,1.05),fract(aPhase*7.31));
         vColor=mix(aColor,bloomCol*(0.65+aPhase*0.75),b*uBloomTint)*tw;
-        vAlpha=aAlpha*(0.82+0.18*sin(uTime*1.7+aPhase*31.0))*mix(1.0,0.72,b*uBloomTint);
+        float radius=length(gal-vec3(0.0,5.5,0.0));
+        float nebula=1.12-smoothstep(3.2,6.5,radius)*0.58;
+        vAlpha=aAlpha*(0.82+0.18*sin(uTime*1.7+aPhase*31.0))*mix(1.0,nebula,b*uBloomTint);
         gl_PointSize=clamp(aSize*uPointScale/max(1.0,-mv.z),1.0,64.0);
         gl_Position=projectionMatrix*mv;
       }`,
@@ -378,9 +380,9 @@ function makePoints({count,positions,colors,sizes,alphas,bloomPositions,phases,b
   return {pts,uniforms};
 }
 function galaxyPos(out,i,spread=1){
-  const arm=Math.floor(rand(3)), r=(0.55+Math.pow(Math.random(),0.62)*5.6)*spread;
-  const ang=arm*Math.PI*2/3 + r*0.52 + rand(-0.32,0.32);
-  out[i]=Math.cos(ang)*r; out[i+1]=5.7+rand(-0.5,0.5)*(4.6-r*0.3); out[i+2]=Math.sin(ang)*r*0.72;
+  const y=rand(-1,1),ang=rand(Math.PI*2),flat=Math.sqrt(1-y*y);
+  const r=(6.2*(0.35+0.65*Math.pow(Math.random(),0.5)))*spread;
+  out[i]=Math.cos(ang)*flat*r;out[i+1]=5.5+y*r;out[i+2]=Math.sin(ang)*flat*r;
 }
 const treeProfile=t=>3.55*Math.pow(Math.max(0,1-t),0.68)+0.14; // t:0底→1顶
 
@@ -445,6 +447,7 @@ let foliageUniforms;
 })();
 /* 深绿树芯（体积感，开花时淡出） */
 const coreMats=[];
+let skirtMat;
 (function buildCore(){
   for(let i=0;i<15;i++){
     const t=i/15, r=treeProfile(t)*0.8, y=0.75+t*9.1;
@@ -454,8 +457,8 @@ const coreMats=[];
     const cone=new THREE.Mesh(new THREE.ConeGeometry(r,1.35,42,1,true),mat);
     cone.position.y=y; treeGroup.add(cone);
   }
-  const skirt=new THREE.Mesh(new THREE.ConeGeometry(3.72,0.62,64),
-    new THREE.MeshStandardMaterial({color:0x0b351e,roughness:0.96,emissive:0x061b10,emissiveIntensity:0.18}));
+  skirtMat=new THREE.MeshStandardMaterial({color:0x0b351e,roughness:0.96,emissive:0x061b10,emissiveIntensity:0.18,transparent:true});
+  const skirt=new THREE.Mesh(new THREE.ConeGeometry(3.72,0.62,64),skirtMat);
   skirt.position.y=0.31; treeGroup.add(skirt);
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.27,0.34,14),
     new THREE.MeshStandardMaterial({color:0x3c2b1b,roughness:0.9}));
@@ -520,10 +523,11 @@ let ornamentMesh; const ornamentBase=[];
 })();
 /* 树顶星 + 十字星芒 */
 const starGroup=new THREE.Group();
+const starBloomColor=new THREE.Color(0x8c6428),starBloomEmissive=new THREE.Color(0xd9a441);
 (function buildStar(){
   const shape=new THREE.Shape();
   for(let i=0;i<10;i++){
-    const r=i%2?0.24:0.58, a=i*Math.PI/5-Math.PI/2;
+    const r=i%2?0.24:0.58, a=i*Math.PI/5+Math.PI/2;
     const x=Math.cos(a)*r,y=Math.sin(a)*r;
     i?shape.lineTo(x,y):shape.moveTo(x,y);
   }
@@ -539,14 +543,14 @@ const starGroup=new THREE.Group();
     gr.addColorStop(0,'rgba(255,220,150,0)');gr.addColorStop(0.5,`rgba(255,246,214,${alpha})`);gr.addColorStop(1,'rgba(255,220,150,0)');
     g.fillStyle=gr;g.beginPath();g.moveTo(-len,0);g.lineTo(0,-wid);g.lineTo(len,0);g.lineTo(0,wid);g.closePath();g.fill();g.restore();
   };
-  drawFlare(0,126,7,0.95);drawFlare(Math.PI/2,126,7,0.95);drawFlare(Math.PI/4,72,4,0.5);drawFlare(-Math.PI/4,72,4,0.5);
+  drawFlare(0,126,7,0.62);drawFlare(Math.PI/2,126,7,0.62);drawFlare(Math.PI/4,72,4,0.32);drawFlare(-Math.PI/4,72,4,0.32);
   const flareTex=new THREE.CanvasTexture(flareC);flareTex.colorSpace=THREE.SRGBColorSpace;
   const flare=new THREE.Sprite(new THREE.SpriteMaterial({map:flareTex,transparent:true,depthWrite:false,
-    blending:THREE.AdditiveBlending,opacity:0.95}));
-  flare.scale.set(1.9,1.9,1); starGroup.add(flare);
+    blending:THREE.AdditiveBlending,opacity:0.62}));
+  flare.scale.set(1.45,1.45,1); starGroup.add(flare);
   const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:softTex,color:0xffd98a,transparent:true,
-    depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.32}));
-  halo.scale.set(1.35,1.35,1); starGroup.add(halo);
+    depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.08}));
+  halo.scale.set(0.68,0.68,1); starGroup.add(halo);
   starGroup.position.y=10.55;starGroup.scale.setScalar(0.86);
   treeGroup.add(starGroup);
 })();
@@ -571,7 +575,7 @@ const groundUniforms={uTime:{value:0},uPool:{value:new THREE.Color(THEMES[0].poo
         float sparkle=step(0.997,hash(floor(vP*13.0)))*smoothstep(26.0,5.0,d);
         snow+=vec3(0.8,0.88,1.0)*sparkle*(0.35+0.4*sin(uTime*2.0+hash(floor(vP*13.0))*40.0));
         float alpha=smoothstep(44.0,16.0,d);
-        gl_FragColor=vec4(snow,alpha*0.97);
+        gl_FragColor=vec4(snow,alpha*0.97*(1.0-uBloom));
       }`}));
   ground.rotation.x=-Math.PI/2; ground.position.y=-0.02; world.add(ground);
   /* 远山 */
@@ -705,14 +709,16 @@ function addPhotoOrnament(src,index,total){
   img.onload=()=>{
     const tex=framedPhotoTexture(img);
     const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false});
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(0.72,0.82),mat);
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(0.76,0.88),mat);
     const t=0.13+(index%4)*0.19+rand(-0.025,0.025);
     const ang=(index/total)*Math.PI*2+0.55;
     const r=treeProfile(t)*0.88+0.035;
     const anchor=new THREE.Vector3(Math.cos(ang)*r,0.95+t*8.9,Math.sin(ang)*r);
     mesh.position.copy(anchor);
     treeGroup.add(mesh);
-    photoOrnaments.push({mesh,mat,anchor,phase:rand(Math.PI*2),index});
+    const fibY=1-2*(index+0.5)/total, fibA=index*Math.PI*(3-Math.sqrt(5));
+    const fibR=Math.sqrt(1-fibY*fibY), bloomAnchor=new THREE.Vector3(Math.cos(fibA)*fibR*5.35,5.5+fibY*5.35*0.76,Math.sin(fibA)*fibR*5.35);
+    photoOrnaments.push({mesh,mat,anchor,bloomAnchor,phase:rand(Math.PI*2),tilt:rand(-0.32,0.32),index});
   };
   img.src=src;
 }
@@ -1000,8 +1006,11 @@ $('music-btn').addEventListener('click',toggleMusic);
 /* ---------- 触摸 / 鼠标 ---------- */
 const pointers=new Map();
 let downAt=0,downX=0,downY=0,moved=0,lastTapAt=0,tapTimer=null,pinchDist=0,wokeUIOnPointer=false;
+addEventListener('pointerdown',e=>{
+  if(e.target===canvas) wokeUIOnPointer=$('controls').classList.contains('hidden')||$('hint').classList.contains('hidden');
+},{capture:true});
 canvas.addEventListener('pointerdown',e=>{
-  wokeUIOnPointer=$('controls').classList.contains('hidden');
+  wokeUIOnPointer=wokeUIOnPointer||$('controls').classList.contains('hidden')||$('hint').classList.contains('hidden');
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   downAt=performance.now();downX=e.clientX;downY=e.clientY;moved=0;
@@ -1094,34 +1103,50 @@ function animate(){
   if(Math.abs(spinVelocity)<0.02&&performance.now()-lastInteract<=4200)spinVelocity=0;
   world.rotation.y=rotationY;
   treeGroup.position.y=Math.sin(elapsed*0.65)*0.045*(1-b)+b*0.25;
-  starGroup.rotation.y=-rotationY+Math.sin(elapsed*0.8)*0.12;
-  starGroup.position.y=10.55+Math.sin(elapsed*1.25)*0.07+b*0.8;
-  const starScale=0.86+b*0.3;starGroup.scale.setScalar(starScale);
-  coreMats.forEach(m=>m.opacity=0.07*(1-b*0.95));
+  starGroup.rotation.y=-rotationY+Math.sin(elapsed*0.8)*0.025;
+  starGroup.position.y=10.55*(1-b)+5.5*b+Math.sin(elapsed*1.25)*0.07;
+  const starScale=0.86*(1-b)+1.3*b;starGroup.scale.setScalar(starScale);
+  const starMesh=starGroup.children[0],starFlare=starGroup.children[1],starHalo=starGroup.children[2];
+  starMesh.material.color.setRGB(1,0.851,0.541).lerp(starBloomColor,b);
+  starMesh.material.emissive.setRGB(1,0.769,0.42).lerp(starBloomEmissive,b);
+  starMesh.material.emissiveIntensity=1.08*(1-b)+0.85*b;
+  const starOnTop=b>=0.5;
+  starMesh.material.depthTest=!starOnTop;
+  starMesh.renderOrder=starOnTop?999:0;
+  starFlare.material.depthTest=!starOnTop;starHalo.material.depthTest=!starOnTop;
+  starFlare.renderOrder=starHalo.renderOrder=starOnTop?998:0;
+  starMesh.material.metalness=0.55*(1-b);
+  starMesh.material.roughness=0.28*(1-b)+0.48*b;
+  starFlare.material.opacity=0.62*(1-b);
+  starHalo.material.opacity=0.08*(1-b)+0.035*b;
+  skirtMat.opacity=1-b;skirtMat.depthWrite=b<0.5;
+  coreMats.forEach(m=>{m.opacity=0.07*(1-b*0.95);m.depthWrite=b<0.5;});
   if(ornamentMesh){
     ornamentMesh.material.opacity=1-b*0.9;
     ornamentMesh.visible=b<0.97;
   }
   giftGroup.children.forEach((g,i)=>{
     g.position.y=Math.sin(elapsed*1.1+i*1.7)*0.025*(1-b);
-    g.traverse(o=>{if(o.material&&o.material.transparent)o.material.opacity=1-b*0.85;});
+    g.traverse(o=>{if(o.material&&o.material.transparent)o.material.opacity=1-b;});
   });
   /* 照片挂件：朝向相机、轻摆、开花时散开 */
   photoOrnaments.forEach(o=>{
     const sway=Math.sin(elapsed*0.9+o.phase)*0.055;
-    const out=1+b*0.85;
+    const float=b*0.12*Math.sin(elapsed*0.72+o.phase);
+    const target=o.bloomAnchor;
     o.mesh.position.set(
-      o.anchor.x*out+Math.sin(elapsed*0.55+o.phase)*0.05,
-      o.anchor.y+sway+b*1.0,
-      o.anchor.z*out);
+      THREE.MathUtils.lerp(o.anchor.x,target.x,b)+Math.sin(elapsed*0.55+o.phase)*0.035,
+      THREE.MathUtils.lerp(o.anchor.y,target.y,b)+sway*(1-b)+float,
+      THREE.MathUtils.lerp(o.anchor.z,target.z,b));
     o.mesh.lookAt(camera.position.x,o.mesh.position.y,camera.position.z);
+    o.mesh.rotateZ(o.tilt*b+Math.sin(elapsed*0.32+o.phase)*0.035*b);
     /* 世界旋转后判断朝向，背面自动变淡 */
     const worldPos=new THREE.Vector3();o.mesh.getWorldPosition(worldPos);
     const facing=clamp((worldPos.z+3.4)/6.8,0,1);
-    o.mat.opacity=(0.3+facing*0.7)*(1-b*0.55);
-    const sc=0.92+facing*0.16+b*0.12;o.mesh.scale.setScalar(sc);
+    o.mat.opacity=(0.62+facing*0.38)*(1-b*0.04);
+    const sc=(0.92+facing*0.16)*(1+0.75*b);o.mesh.scale.setScalar(sc);
   });
-  warmLight.intensity=168+Math.sin(elapsed*2.3)*20+b*80;
+  warmLight.intensity=(168+Math.sin(elapsed*2.3)*20+b*10)*(1-0.72*b);
   /* 烟花与流星 */
   for(let i=fireworks.length-1;i>=0;i--){
     const f=fireworks[i];f.age+=dt;f.uniforms.uAge.value=f.age;
@@ -1136,11 +1161,12 @@ function animate(){
     if(m.life>1.25){scene.remove(m.sp);meteors.splice(i,1);}
   }
   /* 相机 */
-  const distGoal=camDistTarget+b*5.6;
-  camDist+=(distGoal-camDist)*Math.min(1,dt*2.7);
+  const bloomDist=innerWidth/innerHeight<0.72?36.5:19.2;
+  const distGoal=THREE.MathUtils.lerp(camDistTarget,bloomDist,b);
+  camDist+=(distGoal-camDist)*Math.min(1,dt*5);
   camYTilt*=Math.pow(0.45,dt);
-  camera.position.set(0,camY+0.35+camYTilt*4.2+b*0.8,camDist);
-  camera.lookAt(0,5.5+b*0.45,0);
+  camera.position.set(0,camY+0.35+camYTilt*4.2,camDist);
+  camera.lookAt(0,5.5,0);
   composer.render();
   /* 自适应降分辨率 */
   fpsAcc+=dt;fpsN++;fpsT+=dt;
