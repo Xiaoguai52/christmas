@@ -372,8 +372,8 @@ function makePoints({count,positions,colors,sizes,alphas,bloomPositions,phases,b
         vec3 tree=position;
         tree.x+=sin(uTime*0.7+aPhase*17.0+position.y*0.55)*0.012;
         tree.z+=cos(uTime*0.6+aPhase*13.0+position.y*0.45)*0.012;
-        vec3 gal=aBloom;gal.y-=5.5;gal=rotY(gal,uTime*0.055);gal.y+=5.5;
-        gal.y+=sin(uTime*0.5+aPhase*21.0)*0.09;
+        vec3 gal=aBloom;gal=rotY(gal,uTime*0.045);
+        gal.y+=sin(uTime*0.5+aPhase*21.0)*0.06;
         float swirl=b*(1.0-b)*2.6*(0.4+aPhase);
         vec3 pos=mix(tree,gal,b);
         pos=rotY(pos,swirl*0.55);
@@ -381,9 +381,7 @@ function makePoints({count,positions,colors,sizes,alphas,bloomPositions,phases,b
         float tw=1.0+uTwinkle*sin(uTime*(2.1+aPhase*2.7)+aPhase*43.0);
         vec3 bloomCol=mix(vec3(1.65,1.1,0.5),vec3(0.75,1.45,0.85),smoothstep(0.55,0.95,fract(aPhase*7.31)));bloomCol=mix(bloomCol,vec3(1.6,0.82,0.66),smoothstep(0.82,0.97,fract(aPhase*3.17))*0.7);
         vColor=mix(aColor,bloomCol*(0.65+aPhase*0.75),b*uBloomTint)*tw;
-        float radius=length(gal-vec3(0.0,5.5,0.0));
-        float nebula=1.3-smoothstep(3.2,6.5,radius)*0.62;
-        vAlpha=aAlpha*(0.82+0.18*sin(uTime*1.7+aPhase*31.0))*mix(1.0,nebula,b*uBloomTint);
+        vAlpha=aAlpha*(0.82+0.18*sin(uTime*1.7+aPhase*31.0))*mix(1.0,1.06,b);
         gl_PointSize=clamp(aSize*uPointScale/max(1.0,-mv.z),1.0,64.0);
         gl_Position=projectionMatrix*mv;
       }`,
@@ -403,13 +401,30 @@ function makePoints({count,positions,colors,sizes,alphas,bloomPositions,phases,b
   pointUniformSets.push(uniforms);
   return {pts,uniforms};
 }
-function galaxyPos(out,i,spread=1){
-  const y=rand(-1,1),ang=rand(Math.PI*2),flat=Math.sqrt(1-y*y);
-  const shell=Math.random();
-  const r=(shell<0.68?rand(4.55,5.5):(shell<0.92?rand(2.4,4.55):rand(0.7,2.4)))*spread;
-  out[i]=Math.cos(ang)*flat*r;out[i+1]=5.5+y*r;out[i+2]=Math.sin(ang)*flat*r;
+/* ---------- 分层枝桠树形（v20：告别圆锥） ----------
+   10 层裙边枝层：每层枝条从树干向外伸展、边缘下垂，
+   层间留暗色呼吸间隙，轮廓带自然噪声起伏。 */
+const TIERS=[];
+for(let i=0;i<10;i++){
+  const t=i/9;
+  TIERS.push({t,
+    y:1.28+t*8.5,                                   // 枝层着生高度（底→顶）
+    R:0.42+3.18*Math.pow(1-t,0.74),                  // 枝层半径（底宽顶窄，阶梯收分）
+    droop:0.66-0.32*t,                                // 裙边下垂量
+    w:0.42+3.18*Math.pow(1-t,0.74)});                // 采样权重∝半径
 }
-const treeProfile=t=>3.55*Math.pow(Math.max(0,1-t),0.68)+0.14; // t:0底→1顶
+const tierAt=y=>clamp((y-1.28)/8.5,0,1);
+/* 开花目标：树冠舒展——径向外扩（下层扩得更多）+ 枝尖上扬，仍是树形 */
+function bloomTreePos(out,i,x,y,z,spread=1){
+  const r=Math.hypot(x,z), t=tierAt(y);
+  const ang=Math.atan2(z,x)+(1-t)*0.14;
+  const nr=(1.06*r+(0.08+(1-t)*0.055)*r*r)*spread+0.1;
+  const lift=clamp(r/3.6,0,1)*0.42;                  // 越靠枝尖抬得越高
+  out[i]=Math.cos(ang)*nr+rand(-0.07,0.07);
+  out[i+1]=y*1.045+0.22+lift+rand(-0.06,0.06);
+  out[i+2]=Math.sin(ang)*nr+rand(-0.07,0.07);
+}
+const treeProfile=t=>3.55*Math.pow(Math.max(0,1-t),0.68)+0.14; // t:0底→1顶（灯串/挂件参考）
 
 /* ---------- 树体：分层枝条粒子 ---------- */
 const FOLIAGE_N=isCoarse?(smallScreen?48000:38000):105000;
@@ -420,42 +435,77 @@ let foliageUniforms;
         siz=new Float32Array(FOLIAGE_N),alp=new Float32Array(FOLIAGE_N),
         blo=new Float32Array(FOLIAGE_N*3),pha=new Float32Array(FOLIAGE_N);
   const c=new THREE.Color(),cTip=new THREE.Color();
-  /* 先生成真实枝条骨架，再沿枝采样——避免均匀圆点锥体 */
-  const branches=[];
-  for(let tierI=0;tierI<30;tierI++){
-    const tier=tierI/29, yBase=0.72+tier*9.25, R=treeProfile(tier);
-    const n=Math.max(9,Math.round(34*(1-tier*0.55)));
+  /* 每层生成一圈真实枝条骨架：长度/下垂/亮度各异，轮廓自然起伏 */
+  const branchesByTier=TIERS.map((tier,ti)=>{
+    const n=Math.round(30-15*tier.t), arr=[];
     for(let j=0;j<n;j++){
-      branches.push({tier,yBase,R,ang:(j/n)*Math.PI*2+rand(-0.09,0.09)+tierI*0.37,
-        len:R*rand(0.82,1.08),droop:(tier<0.2?rand(0.14,0.4):rand(0.28,0.72))*(1.15-tier*0.55),
-        bright:rand(0.55,1.25),hueShift:rand(-0.02,0.025)});
+      arr.push({tier,ang:(j/n)*Math.PI*2+rand(-0.1,0.1)+ti*0.61,
+        len:tier.R*rand(0.8,1.18),yOff:rand(-0.13,0.13),
+        droop:tier.droop*rand(0.65,1.45),
+        bright:rand(0.6,1.3),hueShift:rand(-0.02,0.025)});
     }
-  }
+    return arr;
+  });
+  const tierWeights=TIERS.map(t=>Math.pow(t.w,1.55)), wSum=tierWeights.reduce((a,b)=>a+b,0);
+  const pickTier=()=>{let v=Math.random()*wSum;
+    for(let i=0;i<10;i++){v-=tierWeights[i];if(v<=0)return i;}return 9;};
   for(let i=0;i<FOLIAGE_N;i++){
-    let x,y,z,tip=0,bright=1,hueShift=0;
-    if(Math.random()<0.15){
-      const tier=rand(0.14),ang=rand(Math.PI*2),rad=treeProfile(tier)*rand(0.5,1.04);
-      x=Math.cos(ang)*rad;z=Math.sin(ang)*rad;y=rand(0.28,1.25);
-      tip=rad/treeProfile(tier);bright=rand(0.75,1.15);
-    }else if(Math.random()<0.84){
-      const br=branches[Math.floor(Math.pow(Math.random(),1.18)*branches.length)];
-      const s=Math.pow(Math.random(),0.58);
-      const spread=0.05+s*0.34;
-      const rad=br.len*s+rand(-0.05,0.05);
-      const tang=rand(-1,1)*spread*0.55;
+    let x,y,z,tip=0,bright=1,hueShift=0,under=0;
+    const roll0=Math.random();
+    if(roll0<0.055){
+      /* 树顶主梢：中央尖梢冲向星星 */
+      const s=Math.random(), ang=rand(Math.PI*2), rad=(1-s)*0.34*Math.sqrt(Math.random());
+      x=Math.cos(ang)*rad;z=Math.sin(ang)*rad;y=9.55+s*1.0;
+      tip=0.55+s*0.45;bright=rand(0.9,1.25);
+    }else if(roll0<0.24){
+      /* 树芯内填：暗绿体积，衬出层间间隙的明暗 */
+      const t=Math.pow(Math.random(),1.15), ang=rand(Math.PI*2);
+      const R=(0.42+3.18*Math.pow(1-t,0.74))*0.74;
+      const rad=R*Math.sqrt(Math.random());
+      x=Math.cos(ang)*rad;z=Math.sin(ang)*rad;y=0.6+t*9.15+rand(-0.15,0.15);
+      tip=rad/Math.max(0.3,R)*0.4;bright=rand(0.35,0.65);under=0.5;
+    }else if(roll0<0.46){
+      /* 底部裙边加密：底两层枝尖环带，撑住树脚不散架 */
+      const ti=Math.random()<0.62?0:1, tier=TIERS[ti], arr=branchesByTier[ti];
+      const br=arr[Math.floor(Math.random()*arr.length)];
+      const s=0.4+Math.pow(Math.random(),0.5)*0.55;
+      const fan=0.04+s*s*0.42;
+      const rad=br.len*s*(1+0.05*Math.sin(br.ang*7+ti*2.3))+rand(-0.04,0.04);
+      const tang=rand(-1,1)*fan;
       x=Math.cos(br.ang)*rad-Math.sin(br.ang)*tang;
       z=Math.sin(br.ang)*rad+Math.cos(br.ang)*tang;
-      y=br.yBase-br.droop*s*s+rand(-1,1)*spread*0.34;
-      tip=s;bright=br.bright;hueShift=br.hueShift;
+      const dy=rand(-1,1)*(0.06+s*0.2);
+      y=tier.y+br.yOff-br.droop*Math.pow(Math.min(s,1.08),1.7)+dy;
+      under=clamp(-dy/0.26,0,1)*0.7;
+      tip=Math.min(s,1);bright=br.bright*1.12;hueShift=br.hueShift;
+    }else if(roll0<0.52){
+      /* 层间桥接尘：柔化层与层之间的硬间隙 */
+      const t=Math.random(), ang=rand(Math.PI*2);
+      const R=0.42+3.18*Math.pow(1-t,0.74);
+      const rad=R*rand(0.72,1.0);
+      x=Math.cos(ang)*rad;z=Math.sin(ang)*rad;y=1.1+t*8.6+rand(-0.2,0.2);
+      tip=0.65;bright=rand(0.45,0.8);under=0.35;
     }else{
-      const tier=Math.pow(Math.random(),1.25),yBase=0.55+tier*9.45,R=treeProfile(tier)*0.86;
-      const ang=rand(Math.PI*2),rad=R*Math.sqrt(Math.random());
-      x=Math.cos(ang)*rad;z=Math.sin(ang)*rad;y=yBase+rand(-0.18,0.18);
-      tip=rad/Math.max(0.2,R)*0.45;bright=rand(0.32,0.62);
+      /* 枝层裙边：沿枝条采样，偏重外段，边缘下垂成裙 */
+      const ti=pickTier(), tier=TIERS[ti], arr=branchesByTier[ti];
+      const br=arr[Math.floor(Math.random()*arr.length)];
+      const s=Math.pow(Math.random(),0.6);              // 偏向枝尖
+      const fan=0.04+s*s*0.42;                           // 枝条扇面展开
+      const rad=br.len*s*(1+0.05*Math.sin(br.ang*7+ti*2.3))+rand(-0.04,0.04);
+      const tang=rand(-1,1)*fan;
+      x=Math.cos(br.ang)*rad-Math.sin(br.ang)*tang;
+      z=Math.sin(br.ang)*rad+Math.cos(br.ang)*tang;
+      const curveY=tier.y+br.yOff-br.droop*Math.pow(s,1.7);      // 下垂曲线
+      const thick=0.06+s*0.22;                           // 枝层厚度
+      const dy=rand(-1,1)*thick;
+      y=curveY+dy;
+      under=clamp(-dy/thick,0,1);                        // 下表面更暗
+      tip=s;bright=br.bright*(0.82+0.34*tier.t);hueShift=br.hueShift;
     }
+    bright*=1-under*0.42;
     pos.set([x,y,z],i*3);
     const roll=Math.random();
-    if(roll<0.34){ /* 金色星尘 */
+    if(roll<0.34){ /* 金色星尘，枝尖最亮 */
       const b2=(0.27+tip*0.56)*bright*rand(0.75,1.25);
       col.set([1.25*b2,0.82*b2,0.36*b2],i*3);
     }else if(roll<0.42){ /* 玫瑰金点缀 */
@@ -469,12 +519,12 @@ let foliageUniforms;
       col.set([c.r*0.88,c.g*1.08,c.b*0.82],i*3);
     }
     siz[i]=rand(0.018,0.048)*(0.85+tip*0.45);
-    alp[i]=rand(0.45,0.92);
+    alp[i]=rand(0.45,0.92)*(1-under*0.35);
     pha[i]=Math.random();
-    galaxyPos(blo,i*3,1);
+    bloomTreePos(blo,i*3,x,y,z,1);
   }
   const made=makePoints({count:FOLIAGE_N,positions:pos,colors:col,sizes:siz,alphas:alp,
-    bloomPositions:blo,phases:pha,blending:THREE.AdditiveBlending,depthWrite:false,twinkle:0.14,tint:foliageTint,bloomTint:0.55});
+    bloomPositions:blo,phases:pha,blending:THREE.AdditiveBlending,depthWrite:false,twinkle:0.14,tint:foliageTint,bloomTint:0.28});
   foliageUniforms=made.uniforms;
   treeGroup.add(made.pts);
 })();
@@ -493,9 +543,12 @@ let skirtMat;
   skirtMat=new THREE.MeshStandardMaterial({color:0x0b351e,roughness:0.96,emissive:0x061b10,emissiveIntensity:0.18,transparent:true});
   const skirt=new THREE.Mesh(new THREE.ConeGeometry(3.72,0.62,64),skirtMat);
   skirt.position.y=0.31; treeGroup.add(skirt);
-  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.27,0.34,14),
-    new THREE.MeshStandardMaterial({color:0x3c2b1b,roughness:0.9}));
-  trunk.position.y=0.12; trunk.visible=false; treeGroup.add(trunk);
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.15,0.62,14),
+    new THREE.MeshStandardMaterial({color:0x4f3319,roughness:0.95,emissive:0x241305,emissiveIntensity:0.55}));
+  trunk.position.y=0.29; treeGroup.add(trunk);
+  const trunkBase=new THREE.Mesh(new THREE.CylinderGeometry(0.46,0.5,0.055,24),
+    new THREE.MeshStandardMaterial({color:0x3d2c17,roughness:0.6,metalness:0.3,emissive:0x1d1206,emissiveIntensity:0.5}));
+  trunkBase.position.y=0.03; trunkBase.visible=false; treeGroup.add(trunkBase);
 })();
 
 /* ---------- 灯串 + 彩球 ---------- */
@@ -515,22 +568,30 @@ let lightUniforms;
     col.set([p[0]*boost,p[1]*boost,p[2]*boost],idx*3);
     siz[idx]=big?rand(0.09,0.13):rand(0.052,0.085);
     alp[idx]=rand(0.75,1); pha[idx]=Math.random();
-    galaxyPos(blo,idx*3,1.04); idx++;
+    bloomTreePos(blo,idx*3,x,y,z,1.02); idx++;
   };
   for(let s=0;s<strands;s++){
+    /* 螺旋灯串贴着枝层裙边垂挂，层间带垂坠弧线 */
     for(let j=0;j<per;j++){
-      const t=j/(per-1), y=0.95+t*9.05+rand(-0.09,0.09), r=treeProfile(t)*rand(0.84,1.02)+0.03;
+      const t=j/(per-1), tiF=t*9, ti=Math.min(9,Math.floor(tiF)), frac=tiF-ti;
+      const tier=TIERS[ti], tierNext=TIERS[Math.min(9,ti+1)];
+      const R=lerp(tier.R,tierNext.R,frac)*rand(0.94,1.05);
+      const sag=Math.sin(frac*Math.PI)*0.22;
+      const y=lerp(tier.y-tier.droop,tierNext.y-tierNext.droop,frac)+0.1-sag+rand(-0.05,0.05);
       const ang=s*Math.PI*2/strands + t*Math.PI*2*4.6+rand(-0.07,0.07);
-      put(Math.cos(ang)*r,y,Math.sin(ang)*r,j%19===0);
+      put(Math.cos(ang)*R,y,Math.sin(ang)*R,j%19===0);
     }
   }
   for(let j=0;j<extra;j++){
-    const t=Math.pow(Math.random(),0.9), y=0.85+t*9.2, r=treeProfile(t)*rand(0.86,1.05);
-    const ang=rand(Math.PI*2);
-    put(Math.cos(ang)*r,y,Math.sin(ang)*r,Math.random()<0.16);
+    /* 裙边散灯：挂在每层枝尖边缘 */
+    const ti=Math.min(9,Math.floor(Math.pow(Math.random(),0.85)*10));
+    const tier=TIERS[ti], ang=rand(Math.PI*2);
+    const R=tier.R*rand(0.88,1.08);
+    const y=tier.y-tier.droop*rand(0.75,1.05)+rand(-0.06,0.1);
+    put(Math.cos(ang)*R,y,Math.sin(ang)*R,Math.random()<0.16);
   }
   const made=makePoints({count:N,positions:pos,colors:col,sizes:siz,alphas:alp,bloomPositions:blo,
-    phases:pha,blending:THREE.AdditiveBlending,depthWrite:false,twinkle:0.34,tint:lightTint,bloomTint:0.22});
+    phases:pha,blending:THREE.AdditiveBlending,depthWrite:false,twinkle:0.34,tint:lightTint,bloomTint:0.15});
   lightUniforms=made.uniforms;
   treeGroup.add(made.pts);
 })();
@@ -542,10 +603,12 @@ let ornamentMesh; const ornamentBase=[];
     new THREE.MeshStandardMaterial({transparent:true,metalness:0.8,roughness:0.2,emissive:0x4a2c08,emissiveIntensity:0.95}),N);
   const dummy=new THREE.Object3D(), cols=[0xd9a441,0xf3d98b,0xe8b48a,0xc98f5a,0xf3d98b];
   for(let i=0;i<N;i++){
-    const t=Math.pow(Math.random(),0.88), y=0.95+t*8.9, r=treeProfile(t)*rand(0.92,1.04);
+    const ti=Math.min(9,Math.floor(Math.pow(Math.random(),0.88)*10));
+    const tier=TIERS[ti], t=tier.t;
+    const y=tier.y-tier.droop-rand(0.02,0.16), r=tier.R*rand(0.94,1.06);
     const ang=rand(Math.PI*2), sc=rand(0.03,0.05)*(1.12-t*0.3);
     const p=new THREE.Vector3(Math.cos(ang)*r,y,Math.sin(ang)*r);
-    ornamentBase.push({p,sc,phase:rand(Math.PI*2)});
+    ornamentBase.push({p,sc,phase:rand(Math.PI*2),t});
     dummy.position.copy(p); dummy.scale.setScalar(sc); dummy.updateMatrix();
     ornamentMesh.setMatrixAt(i,dummy.matrix);
     ornamentMesh.setColorAt(i,new THREE.Color(cols[Math.floor(rand(cols.length))]));
@@ -556,7 +619,7 @@ let ornamentMesh; const ornamentBase=[];
 })();
 /* 树顶星 + 十字星芒 */
 const starGroup=new THREE.Group();
-const starBloomColor=new THREE.Color(0xffe9b0),starBloomEmissive=new THREE.Color(0xffcf7a);
+const starBloomColor=new THREE.Color(0xfff3cf),starBloomEmissive=new THREE.Color(0xffd98f);
 (function buildStar(){
   const shape=new THREE.Shape();
   for(let i=0;i<10;i++){
@@ -601,14 +664,14 @@ const groundUniforms={uTime:{value:0},uPool:{value:new THREE.Color(THEMES[0].poo
         float d=length(vP);
         vec3 snow=mix(vec3(0.19,0.25,0.21),vec3(0.025,0.075,0.085),smoothstep(2.0,30.0,d));
         float pool=exp(-d*d/17.0)*(0.55+0.2*sin(uTime*1.4));
-        snow+=uPool*pool*0.5;
-        snow=mix(snow,vec3(0.5,0.42,0.24),smoothstep(7.0,2.0,d)*0.45);
+        snow+=uPool*pool*0.38;
+        snow=mix(snow,vec3(0.46,0.38,0.21),smoothstep(7.0,2.0,d)*0.34);
         float shadow=exp(-pow((vP.x+0.4)/3.3,2.0)-pow((vP.y+0.2)/2.2,2.0));
         snow*=1.0-shadow*0.16*(1.0-uBloom*0.6);
         float sparkle=step(0.997,hash(floor(vP*13.0)))*smoothstep(26.0,5.0,d);
         snow+=vec3(0.8,0.88,1.0)*sparkle*(0.35+0.4*sin(uTime*2.0+hash(floor(vP*13.0))*40.0));
         float alpha=smoothstep(30.0,9.0,d);
-        gl_FragColor=vec4(snow,alpha*0.97*(1.0-uBloom));
+        gl_FragColor=vec4(snow,alpha*0.97*(1.0-uBloom*0.22));
       }`}));
   ground.rotation.x=-Math.PI/2; ground.position.y=-0.02; world.add(ground);
   /* 远山 */
@@ -692,10 +755,12 @@ const snowUniforms={uTime:{value:0},uIntensity:{value:0.55},uPointScale:{value:8
     else if(roll<0.85){const b2=rand(0.12,0.45)*fade;col.set([0.35*b2,1.05*b2,0.55*b2],i*3);}
     else{const b2=rand(0.14,0.5)*fade;col.set([1.2*b2,0.6*b2,0.45*b2],i*3);}
     siz[i]=rand(0.024,0.065); alp[i]=rand(0.4,0.9)*fade+0.08; pha[i]=Math.random();
-    galaxyPos(blo,i*3,1.12);
+    {const h=rand(0.4,9.9), tt=tierAt(h);
+     const rr=(0.42+3.18*Math.pow(1-tt,0.74))*1.42+rand(0.35,1.25);
+     blo.set([Math.cos(ang)*rr,h,Math.sin(ang)*rr],i*3);}
   }
   const made=makePoints({count:N,positions:pos,colors:col,sizes:siz,alphas:alp,bloomPositions:blo,
-    phases:pha,blending:THREE.AdditiveBlending,depthWrite:false,twinkle:0.3,bloomTint:0.5});
+    phases:pha,blending:THREE.AdditiveBlending,depthWrite:false,twinkle:0.3,bloomTint:0.35});
   world.add(made.pts);
   /* 前景散景光斑 */
   const bokehTex=glowTexture([[0,'rgba(255,225,170,.55)'],[0.55,'rgba(255,205,130,.16)'],[1,'rgba(255,205,130,0)']],256);
@@ -794,14 +859,14 @@ function addPhotoOrnament(src,index,total){
     const tex=framedPhotoTexture(img);
     const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false,toneMapped:false});
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(0.98,1.13),mat);
-    const t=0.13+(index%4)*0.19+rand(-0.025,0.025);
+    const tier=TIERS[1+(index%4)*2];               // 挂在第 2/4/6/8 层枝裙上
     const ang=(index/total)*Math.PI*2+0.55;
-    const r=treeProfile(t)*0.88+0.035;
-    const anchor=new THREE.Vector3(Math.cos(ang)*r,0.95+t*8.9,Math.sin(ang)*r);
+    const r=tier.R*0.92+0.05;
+    const anchor=new THREE.Vector3(Math.cos(ang)*r,tier.y-tier.droop*0.72,Math.sin(ang)*r);
     mesh.position.copy(anchor);
     treeGroup.add(mesh);
-    const fibY=1-2*(index+0.5)/total, fibA=index*Math.PI*(3-Math.sqrt(5));
-    const fibR=Math.sqrt(1-fibY*fibY), bloomAnchor=new THREE.Vector3(Math.cos(fibA)*fibR*4.95,5.5+fibY*4.95*0.82,Math.sin(fibA)*fibR*4.95);
+    const bAng=ang+(1-tier.t)*0.14, bR=1.06*r+(0.08+(1-tier.t)*0.055)*r*r+0.3;
+    const bloomAnchor=new THREE.Vector3(Math.cos(bAng)*bR,anchor.y*1.045+0.55,Math.sin(bAng)*bR);
     photoOrnaments.push({mesh,mat,anchor,bloomAnchor,phase:rand(Math.PI*2),tilt:rand(-0.32,0.32),index});
   };
   img.src=src;
@@ -1202,13 +1267,13 @@ function animate(){
   world.rotation.y=rotationY;
   treeGroup.position.y=Math.sin(elapsed*0.65)*0.045*(1-b)+b*0.25;
   starGroup.rotation.y=-rotationY+Math.sin(elapsed*0.8)*0.025;
-  starGroup.position.y=10.55*(1-b)+5.5*b+Math.sin(elapsed*1.25)*0.07;
-  const starScale=0.8*(1-b)+0.95*b;starGroup.scale.setScalar(starScale);
+  starGroup.position.y=10.62+b*0.62+Math.sin(elapsed*1.25)*0.07;
+  const starScale=0.86*(1-b)+1.02*b;starGroup.scale.setScalar(starScale);
   const starMesh=starGroup.children[0],starFlare=starGroup.children[1],starHalo=starGroup.children[2];
   starMesh.material.color.setRGB(1,0.851,0.541).lerp(starBloomColor,b);
   starMesh.material.emissive.setRGB(1,0.85,0.58).lerp(starBloomEmissive,b);
-  starMesh.material.emissiveIntensity=1.25*(1-b)+0.95*b;
-  const starOnTop=b>=0.5;
+  starMesh.material.emissiveIntensity=1.25;
+  const starOnTop=false;
   starMesh.material.depthTest=!starOnTop;
   starMesh.renderOrder=starOnTop?999:0;
   starFlare.material.depthTest=!starOnTop;starHalo.material.depthTest=!starOnTop;
@@ -1220,8 +1285,17 @@ function animate(){
   skirtMat.opacity=0;skirtMat.depthWrite=false;
   coreMats.forEach(m=>{m.opacity=0;m.depthWrite=false;});
   if(ornamentMesh){
-    ornamentMesh.material.opacity=1-b*0.9;
-    ornamentMesh.visible=b<0.97;
+    ornamentMesh.material.opacity=1;
+    ornamentMesh.visible=true;
+    const dummy=ornamentMesh.userData.dummy||(ornamentMesh.userData.dummy=new THREE.Object3D());
+    ornamentBase.forEach((o,i)=>{
+      const or=Math.hypot(o.p.x,o.p.z), expand=1+b*(0.06+(0.08+(1-o.t)*0.055)*or);
+      dummy.position.set(o.p.x*expand,o.p.y*(1+b*0.045)+b*0.55,o.p.z*expand);
+      dummy.scale.setScalar(o.sc*(1+b*0.25));
+      dummy.rotation.set(0,0,0);dummy.updateMatrix();
+      ornamentMesh.setMatrixAt(i,dummy.matrix);
+    });
+    ornamentMesh.instanceMatrix.needsUpdate=true;
   }
   giftGroup.visible=false;giftGroup.children.forEach((g,i)=>{
     g.position.y=Math.sin(elapsed*1.1+i*1.7)*0.025*(1-b);
@@ -1242,7 +1316,7 @@ function animate(){
     const worldPos=new THREE.Vector3();o.mesh.getWorldPosition(worldPos);
     const facing=clamp((worldPos.z+3.4)/6.8,0,1);
     o.mat.opacity=(0.62+facing*0.38)*(1-b*0.04);
-    const sc=(0.95+facing*0.18)*(1+0.72*b);o.mesh.scale.setScalar(sc);
+    const sc=(0.95+facing*0.18)*(1+0.58*b);o.mesh.scale.setScalar(sc);
   });
   warmLight.intensity=(168+Math.sin(elapsed*2.3)*20+b*10)*(1-0.72*b);
   /* 烟花与流星 */
@@ -1264,12 +1338,12 @@ function animate(){
     sp.material.rotation+=sp.userData.rot*dt;
     if(sp.position.y<-0.5){sp.position.y=15;sp.position.x=rand(-14,14);}});
   /* 相机 */
-  const bloomDist=innerWidth/innerHeight<0.72?31.5:18.2;
+  const bloomDist=innerWidth/innerHeight<0.72?30.5:19.6;
   const distGoal=THREE.MathUtils.lerp(camDistTarget,bloomDist,b);
   camDist+=(distGoal-camDist)*Math.min(1,dt*5);
   camYTilt*=Math.pow(0.45,dt);
   camera.position.set(0,camY+0.35+camYTilt*4.2,camDist);
-  camera.lookAt(0,5.5-0.65*b,0);
+  camera.lookAt(0,5.45+0.25*b,0);
   composer.render();
   /* 自适应降分辨率 */
   fpsAcc+=dt;fpsN++;fpsT+=dt;
