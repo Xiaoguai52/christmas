@@ -10,13 +10,13 @@ if(location.hostname==='teslaxg.top'||location.protocol==='http:'){
 }</script>
 <style>
   *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{width:100%;height:100%;overflow:hidden;background:#02040d;color:#fff;
+  html,body{width:100%;height:100%;overflow:hidden;background:#0d2f52;color:#fff;
     font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
     touch-action:none;user-select:none;-webkit-user-select:none}
   #scene{position:fixed;inset:0;display:block;z-index:0;pointer-events:auto;touch-action:none}
   .vignette{position:fixed;inset:0;pointer-events:none;z-index:2;
-    background:radial-gradient(ellipse at 50% 40%,transparent 42%,rgba(0,0,5,.62) 100%),
-               linear-gradient(180deg,rgba(0,0,8,.28),transparent 24%,transparent 72%,rgba(0,0,8,.42))}
+    background:radial-gradient(ellipse at 50% 40%,transparent 55%,rgba(2,10,18,.26) 100%),
+               linear-gradient(180deg,rgba(2,10,18,.10),transparent 24%,transparent 74%,rgba(2,10,18,.16))}
   #title-wrap{position:fixed;top:0;left:0;right:0;z-index:5;text-align:center;pointer-events:none;
     padding:calc(14px + env(safe-area-inset-top)) 14px 0;transition:opacity 1s ease}
   #title{font-family:Georgia,"Songti SC","STSong","PingFang SC",serif;font-weight:500;
@@ -269,31 +269,31 @@ const canvas=$('scene');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.02;
+renderer.toneMappingExposure=1.22;
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth,innerHeight);
 const scene=new THREE.Scene();
-scene.fog=new THREE.FogExp2(0x030805,0.006); /* v4 雾减半，不再洗糊树体 */
+scene.fog=new THREE.FogExp2(0x14503e,0.0035); /* v4 雾减半，不再洗糊树体 */
 const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,0.1,260);
 let camDistTarget = innerWidth/innerHeight<0.72 ? 21.8 : (smallScreen?19.2:18.6);
 let camDist=camDistTarget+3.5, camY=5.6, camYTilt=0;
-scene.add(new THREE.AmbientLight(0x9a8663,0.85));
-scene.add(new THREE.HemisphereLight(0xd8c9a8,0x1c2b1e,0.75));
-const warmLight=new THREE.PointLight(0xffbe62,175,0,2); warmLight.position.set(0,6.4,5); scene.add(warmLight);
+scene.add(new THREE.AmbientLight(0xd8c49a,1.2));
+scene.add(new THREE.HemisphereLight(0xe8dcbc,0x2a5a44,1.1));
+const warmLight=new THREE.PointLight(0xffbe62,240,0,2); warmLight.position.set(0,6.4,5); scene.add(warmLight);
 const coolLight=new THREE.PointLight(0x5f7dff,38,0,2); coolLight.position.set(-10,10,-7); scene.add(coolLight);
-const rimLight=new THREE.PointLight(0xffd9a0,170,0,2); rimLight.position.set(7,9,-8); scene.add(rimLight);
+const rimLight=new THREE.PointLight(0xffd9a0,230,0,2); rimLight.position.set(7,9,-8); scene.add(rimLight);
 
 const world=new THREE.Group(); scene.add(world);          // 旋转的世界
 const treeGroup=new THREE.Group(); world.add(treeGroup);  // 树本体
 
 /* ---------- 主题 ---------- */
 const THEMES=[
- {name:'经典绿金', skyTop:0x010302, skyMid:0x04100a, skyBot:0x0a1a10, auroraA:0x1de9a7, auroraB:0x2f7bff,
-  foliage:new THREE.Color(1,1,1), lightTint:new THREE.Color(1,0.92,0.78), pool:0xffb45e, fog:0x030805},
- {name:'梦幻紫', skyTop:0x0d0424, skyMid:0x24104f, skyBot:0x3b1a6e, auroraA:0xb26bff, auroraB:0xff6bd5,
-  foliage:new THREE.Color(0.92,0.9,1.12), lightTint:new THREE.Color(1.05,0.82,1.15), pool:0xc77dff, fog:0x12082e},
- {name:'樱花粉', skyTop:0x160818, skyMid:0x33133d, skyBot:0x5e2450, auroraA:0xff9ec4, auroraB:0xffd166,
-  foliage:new THREE.Color(1.08,0.94,0.98), lightTint:new THREE.Color(1.12,0.86,0.9), pool:0xff9eb5, fog:0x1d0a24},
+ {name:'经典绿金', skyTop:0x0f3355, skyMid:0x14584a, skyBot:0x2b7a5e, auroraA:0x1de9a7, auroraB:0x2f7bff,
+  foliage:new THREE.Color(1,1,1), lightTint:new THREE.Color(1,0.92,0.78), pool:0xffc478, fog:0x14503e},
+ {name:'梦幻紫', skyTop:0x2a1460, skyMid:0x45208a, skyBot:0x5e2fa0, auroraA:0xb26bff, auroraB:0xff6bd5,
+  foliage:new THREE.Color(0.92,0.9,1.12), lightTint:new THREE.Color(1.05,0.82,1.15), pool:0xd49aff, fog:0x2a1460},
+ {name:'樱花粉', skyTop:0x3d1440, skyMid:0x5e2458, skyBot:0x8a3a72, auroraA:0xff9ec4, auroraB:0xffd166,
+  foliage:new THREE.Color(1.08,0.94,0.98), lightTint:new THREE.Color(1.12,0.86,0.9), pool:0xffb3c6, fog:0x3d1440},
 ];
 let themeIndex=0;
 
@@ -319,7 +319,7 @@ const softTex=glowTexture([[0,'rgba(255,255,255,1)'],[0.42,'rgba(255,255,255,.96
 const auroraUniforms=[];
 for(let i=0;i<3;i++){
   const u={uTime:{value:0},uA:{value:new THREE.Color(THEMES[0].auroraA)},
-    uB:{value:new THREE.Color(THEMES[0].auroraB)},uSeed:{value:i*7.3},uAlpha:{value:0.0}};
+    uB:{value:new THREE.Color(THEMES[0].auroraB)},uSeed:{value:i*7.3},uAlpha:{value:0.11}};
   auroraUniforms.push(u);
   const ribbon=new THREE.Mesh(new THREE.PlaneGeometry(150,17,96,1),new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false,uniforms:u,
@@ -379,10 +379,10 @@ function makePoints({count,positions,colors,sizes,alphas,bloomPositions,phases,b
         pos=rotY(pos,swirl*0.55);
         vec4 mv=modelViewMatrix*vec4(pos,1.0);
         float tw=1.0+uTwinkle*sin(uTime*(2.1+aPhase*2.7)+aPhase*43.0);
-        vec3 bloomCol=mix(vec3(1.3,0.85,0.38),vec3(0.55,1.05,0.62),smoothstep(0.55,0.95,fract(aPhase*7.31)));bloomCol=mix(bloomCol,vec3(1.25,0.62,0.5),smoothstep(0.82,0.97,fract(aPhase*3.17))*0.7);
+        vec3 bloomCol=mix(vec3(1.65,1.1,0.5),vec3(0.75,1.45,0.85),smoothstep(0.55,0.95,fract(aPhase*7.31)));bloomCol=mix(bloomCol,vec3(1.6,0.82,0.66),smoothstep(0.82,0.97,fract(aPhase*3.17))*0.7);
         vColor=mix(aColor,bloomCol*(0.65+aPhase*0.75),b*uBloomTint)*tw;
         float radius=length(gal-vec3(0.0,5.5,0.0));
-        float nebula=1.12-smoothstep(3.2,6.5,radius)*0.58;
+        float nebula=1.3-smoothstep(3.2,6.5,radius)*0.62;
         vAlpha=aAlpha*(0.82+0.18*sin(uTime*1.7+aPhase*31.0))*mix(1.0,nebula,b*uBloomTint);
         gl_PointSize=clamp(aSize*uPointScale/max(1.0,-mv.z),1.0,64.0);
         gl_Position=projectionMatrix*mv;
@@ -456,20 +456,20 @@ let foliageUniforms;
     pos.set([x,y,z],i*3);
     const roll=Math.random();
     if(roll<0.34){ /* 金色星尘 */
-      const b2=(0.1+tip*0.28)*bright*rand(0.7,1.2);
+      const b2=(0.27+tip*0.56)*bright*rand(0.75,1.25);
       col.set([1.25*b2,0.82*b2,0.36*b2],i*3);
     }else if(roll<0.42){ /* 玫瑰金点缀 */
-      const b2=(0.09+tip*0.22)*bright;
+      const b2=(0.2+tip*0.42)*bright;
       col.set([1.2*b2,0.58*b2,0.42*b2],i*3);
     }else{ /* 翡翠绿尘，枝尖更亮 */
       const hue=0.385+hueShift+rand(-0.02,0.03),sat=rand(0.6,0.85);
-      const light=(0.035+tip*0.11+rand(0.035))*bright;
+      const light=(0.11+tip*0.21+rand(0.06))*bright;
       c.setHSL(hue,sat,clamp(light,0.03,0.4));
-      cTip.setHSL(0.34,0.8,0.45);c.lerp(cTip,Math.pow(tip,2.4)*0.5*bright);
-      col.set([c.r*0.66,c.g*0.85,c.b*0.6],i*3);
+      cTip.setHSL(0.34,0.85,0.6);c.lerp(cTip,Math.pow(tip,2.4)*0.55*bright);
+      col.set([c.r*0.88,c.g*1.08,c.b*0.82],i*3);
     }
-    siz[i]=rand(0.015,0.04)*(0.85+tip*0.45);
-    alp[i]=rand(0.3,0.75);
+    siz[i]=rand(0.018,0.048)*(0.85+tip*0.45);
+    alp[i]=rand(0.45,0.92);
     pha[i]=Math.random();
     galaxyPos(blo,i*3,1);
   }
@@ -506,14 +506,14 @@ let lightUniforms;
   const N=strands*per+extra;
   const pos=new Float32Array(N*3),col=new Float32Array(N*3),siz=new Float32Array(N),
         alp=new Float32Array(N),blo=new Float32Array(N*3),pha=new Float32Array(N);
-  const palette=[[2.1,1.45,0.6],[1.95,1.22,0.52],[2.15,1.75,1.05],[1.85,1.08,0.78]];
+  const palette=[[2.9,2.0,0.85],[2.7,1.7,0.72],[3.0,2.45,1.5],[2.55,1.5,1.1]];
   let idx=0;
   const put=(x,y,z,big)=>{
     pos.set([x,y,z],idx*3);
     const p=palette[Math.random()<0.72?Math.floor(rand(2)):(Math.random()<0.7?2:3)];
     const boost=big?rand(1.05,1.5):rand(0.7,1.15);
     col.set([p[0]*boost,p[1]*boost,p[2]*boost],idx*3);
-    siz[idx]=big?rand(0.075,0.11):rand(0.042,0.07);
+    siz[idx]=big?rand(0.09,0.13):rand(0.052,0.085);
     alp[idx]=rand(0.75,1); pha[idx]=Math.random();
     galaxyPos(blo,idx*3,1.04); idx++;
   };
@@ -539,7 +539,7 @@ let ornamentMesh; const ornamentBase=[];
 (function buildOrnaments(){
   const N=smallScreen?58:92;
   ornamentMesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,20,16),
-    new THREE.MeshStandardMaterial({transparent:true,metalness:0.85,roughness:0.28,emissive:0x2a1a05,emissiveIntensity:0.5}),N);
+    new THREE.MeshStandardMaterial({transparent:true,metalness:0.8,roughness:0.2,emissive:0x4a2c08,emissiveIntensity:0.95}),N);
   const dummy=new THREE.Object3D(), cols=[0xd9a441,0xf3d98b,0xe8b48a,0xc98f5a,0xf3d98b];
   for(let i=0;i<N;i++){
     const t=Math.pow(Math.random(),0.88), y=0.95+t*8.9, r=treeProfile(t)*rand(0.92,1.04);
@@ -599,10 +599,10 @@ const groundUniforms={uTime:{value:0},uPool:{value:new THREE.Color(THEMES[0].poo
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       void main(){
         float d=length(vP);
-        vec3 snow=mix(vec3(0.045,0.06,0.045),vec3(0.004,0.01,0.008),smoothstep(2.0,30.0,d));
+        vec3 snow=mix(vec3(0.19,0.25,0.21),vec3(0.025,0.075,0.085),smoothstep(2.0,30.0,d));
         float pool=exp(-d*d/17.0)*(0.55+0.2*sin(uTime*1.4));
-        snow+=uPool*pool*0.22;
-        snow=mix(snow,vec3(0.32,0.26,0.16),smoothstep(7.0,2.0,d)*0.35);
+        snow+=uPool*pool*0.5;
+        snow=mix(snow,vec3(0.5,0.42,0.24),smoothstep(7.0,2.0,d)*0.45);
         float shadow=exp(-pow((vP.x+0.4)/3.3,2.0)-pow((vP.y+0.2)/2.2,2.0));
         snow*=1.0-shadow*0.16*(1.0-uBloom*0.6);
         float sparkle=step(0.997,hash(floor(vP*13.0)))*smoothstep(26.0,5.0,d);
@@ -642,7 +642,7 @@ const groundUniforms={uTime:{value:0},uPool:{value:new THREE.Color(THEMES[0].poo
     const th=rand(Math.PI*2),ph=Math.acos(1-Math.random()*0.94),r=rand(86,112);
     pos.set([r*Math.sin(ph)*Math.cos(th),r*Math.cos(ph)-5,r*Math.sin(ph)*Math.sin(th)],i*3);
     const sr=Math.random();c.setHSL(sr<0.62?0.1+rand(0.035):(sr<0.85?0.38+rand(0.04):0.03+rand(0.03)),rand(0.3,0.62),rand(0.55,0.9));
-    col.set([c.r,c.g,c.b],i*3); siz[i]=rand(0.05,0.16); alp[i]=rand(0.5,1); pha[i]=Math.random();
+    col.set([c.r,c.g,c.b],i*3); siz[i]=rand(0.07,0.2); alp[i]=rand(0.65,1); pha[i]=Math.random();
     blo.set([pos[i*3],pos[i*3+1],pos[i*3+2]],i*3);
   }
   const made=makePoints({count:N,positions:pos,colors:col,sizes:siz,alphas:alp,bloomPositions:blo,
@@ -688,10 +688,10 @@ const snowUniforms={uTime:{value:0},uIntensity:{value:0.55},uPointScale:{value:8
     const ang=rand(Math.PI*2), r=1.2+Math.pow(Math.random(),0.55)*8.6;
     pos.set([Math.cos(ang)*r, rand(0.02,0.3)*(1-r/16)+0.02, Math.sin(ang)*r],i*3);
     const fade=Math.max(0.1,1-r/10.5), roll=Math.random();
-    if(roll<0.62){const b2=rand(0.08,0.38)*fade;col.set([1.25*b2,0.84*b2,0.4*b2],i*3);}
-    else if(roll<0.85){const b2=rand(0.05,0.22)*fade;col.set([0.35*b2,1.05*b2,0.55*b2],i*3);}
-    else{const b2=rand(0.06,0.25)*fade;col.set([1.2*b2,0.6*b2,0.45*b2],i*3);}
-    siz[i]=rand(0.02,0.055); alp[i]=rand(0.25,0.7)*fade+0.05; pha[i]=Math.random();
+    if(roll<0.62){const b2=rand(0.18,0.7)*fade;col.set([1.25*b2,0.84*b2,0.4*b2],i*3);}
+    else if(roll<0.85){const b2=rand(0.12,0.45)*fade;col.set([0.35*b2,1.05*b2,0.55*b2],i*3);}
+    else{const b2=rand(0.14,0.5)*fade;col.set([1.2*b2,0.6*b2,0.45*b2],i*3);}
+    siz[i]=rand(0.024,0.065); alp[i]=rand(0.4,0.9)*fade+0.08; pha[i]=Math.random();
     galaxyPos(blo,i*3,1.12);
   }
   const made=makePoints({count:N,positions:pos,colors:col,sizes:siz,alphas:alp,bloomPositions:blo,
@@ -702,7 +702,7 @@ const snowUniforms={uTime:{value:0},uIntensity:{value:0.55},uPointScale:{value:8
   window.__bokeh=[];
   for(let i=0;i<16;i++){
     const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:bokehTex,transparent:true,depthWrite:false,
-      blending:THREE.AdditiveBlending,opacity:rand(0.05,0.16),
+      blending:THREE.AdditiveBlending,opacity:rand(0.1,0.26),
       color:[0xffd98a,0xa8e6b8,0xffc4a3][i%3]}));
     sp.position.set(rand(-13,13),rand(0.5,13),rand(-6,7));
     const sc=rand(1.2,3.6); sp.scale.set(sc,sc,1);
@@ -720,7 +720,7 @@ const snowUniforms={uTime:{value:0},uIntensity:{value:0.55},uPointScale:{value:8
   const flakeTex=new THREE.CanvasTexture(fc);flakeTex.colorSpace=THREE.SRGBColorSpace;
   window.__flakes=[];
   for(let i=0;i<18;i++){
-    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:flakeTex,transparent:true,depthWrite:false,opacity:rand(0.18,0.45)}));
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:flakeTex,transparent:true,depthWrite:false,opacity:rand(0.3,0.6)}));
     sp.position.set(rand(-14,14),rand(0,15),rand(-8,6));
     const sc=rand(0.28,0.7);sp.scale.set(sc,sc,1);
     sp.userData={ph:rand(Math.PI*2),fall:rand(0.22,0.5),rot:rand(-0.4,0.4)};
@@ -792,7 +792,7 @@ function addPhotoOrnament(src,index,total){
   const img=new Image();
   img.onload=()=>{
     const tex=framedPhotoTexture(img);
-    const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false});
+    const mat=new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false,toneMapped:false});
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(0.98,1.13),mat);
     const t=0.13+(index%4)*0.19+rand(-0.025,0.025);
     const ang=(index/total)*Math.PI*2+0.55;
@@ -912,7 +912,7 @@ class EmbeddedBloom{
     this.quadScene.add(this.quad);
     const vs='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
     this.brightMat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,
-      uniforms:{tD:{value:null},uThreshold:{value:0.85}}, /* 只让金灯/星芒辉光，树体保持锐利 */
+      uniforms:{tD:{value:null},uThreshold:{value:0.72}}, /* 只让金灯/星芒辉光，树体保持锐利 */
       vertexShader:vs,
       fragmentShader:`varying vec2 vUv;uniform sampler2D tD;uniform float uThreshold;
         void main(){vec3 c=texture2D(tD,vUv).rgb;
@@ -930,17 +930,17 @@ class EmbeddedBloom{
           c+=(texture2D(tD,vUv+o2).rgb+texture2D(tD,vUv-o2).rgb)*0.070;
           gl_FragColor=vec4(c,1.);}`});
     this.compMat=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,
-      uniforms:{tScene:{value:null},tBloom:{value:null},uStrength:{value:0.46}},
+      uniforms:{tScene:{value:null},tBloom:{value:null},uStrength:{value:0.58}},
       vertexShader:vs,
       fragmentShader:`varying vec2 vUv;uniform sampler2D tScene,tBloom;uniform float uStrength;
         void main(){
           vec3 c=texture2D(tScene,vUv).rgb+texture2D(tBloom,vUv).rgb*uStrength;
           float vig=smoothstep(1.25,0.42,length(vUv-0.5)*1.55);
-          c*=mix(0.86,1.0,vig);
-          c=(c-0.5)*1.07+0.5;                       /* 轻对比 */
+          c*=mix(0.95,1.0,vig);
+          c=(c-0.5)*1.04+0.53;                       /* 轻对比 */
           float l=dot(c,vec3(0.299,0.587,0.114));
-          c=mix(vec3(l),c,1.06);                    /* 轻饱和 */
-          c=pow(max(c,0.0),vec3(0.9));             /* 轻提亮（全 sRGB 会过曝，实测） */
+          c=mix(vec3(l),c,1.08);                    /* 轻饱和 */
+          c=pow(max(c,0.0),vec3(0.84));             /* 轻提亮（全 sRGB 会过曝，实测） */
           gl_FragColor=vec4(c,1.);}`});
   }
   setSize(w,h){
